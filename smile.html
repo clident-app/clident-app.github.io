@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<meta name="referrer" content="no-referrer" />
+<meta name="theme-color" content="#081428" />
+<title>…</title>
+<!-- CliDent – the patient's treatment plan in 3D, opened from a WhatsApp link (smile.js makes the link).
+     The chart and the plan are inside the link after the # (never sent to any server). -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Cairo, system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; background: #081428; color: #f7f3ea; }
+  main { max-width: 720px; margin: auto; padding: 14px 12px 40px; }
+  header { text-align: center; padding: 6px 0 10px; }
+  .clinic { color: #d4af5f; font-weight: 700; font-size: 15px; }
+  h1 { margin: 4px 0 2px; font-size: 22px; } .sub { color: #b9c2d3; font-size: 14px; }
+  .chart3d-host { position: relative; height: min(58vh, 520px); min-height: 330px; margin: 10px 0 6px; border-radius: 16px; overflow: hidden; direction: ltr;
+    background: radial-gradient(ellipse at 50% 38%, #1a3260 0%, #0e1f3d 55%, #081428 100%); border: 1px solid rgba(212,175,95,.35); }
+  .chart3d-host.c3d-loading::after { content: '…'; position: absolute; inset: 0; display: grid; place-items: center; color: #d4af5f; font-size: 34px; }
+  .c3d { position: absolute; inset: 0; }
+  .c3d-canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  .c3d-bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 5px; pointer-events: none; direction: rtl; }
+  .c3d-bar .btn { pointer-events: auto; font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 99px; background: rgba(8,20,40,.78); color: #f7f3ea; border: 1px solid rgba(212,175,95,.45); cursor: pointer; }
+  .c3d-bar .btn.on { background: #d4af5f; color: #0b1a33; border-color: #d4af5f; }
+  .c3d-tip { position: absolute; z-index: 2; max-width: 220px; padding: 8px 11px; border-radius: 10px; background: rgba(8,20,40,.94); color: #f7f3ea; direction: rtl;
+    border: 1px solid rgba(212,175,95,.5); font-size: 12.5px; line-height: 1.55; pointer-events: none; }
+  .c3d-tip b { color: #e2c27d; } .c3d-plan { color: #f59e0b; }
+  .hint { text-align: center; color: #b9c2d3; font-size: 13px; margin: 2px 0 10px; }
+  .card { background: #0f2141; border: 1px solid rgba(212,175,95,.25); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+  .card h2 { margin: 0 0 8px; font-size: 18px; color: #e2c27d; }
+  .tooth b { color: #e2c27d; } .tooth .plan { color: #f59e0b; }
+  .muted { color: #9aa6bb; font-size: 13px; }
+  .opt { cursor: pointer; } .opt.picked { border-color: #d4af5f; box-shadow: 0 0 0 2px #d4af5f inset; }
+  .opt .head { display: flex; align-items: center; gap: 8px; } .opt .letter { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #d4af5f; color: #0b1a33; font-weight: 800; }
+  .phase { margin-top: 8px; font-size: 13px; color: #d4af5f; font-weight: 700; }
+  .item { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 15px; } .item:last-child { border: 0; }
+  .item .t { min-width: 54px; color: #e2c27d; font-weight: 700; direction: ltr; text-align: right; } .item .n { flex: 1; } .item .p { white-space: nowrap; }
+  .tot { margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(212,175,95,.4); }
+  .row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; } .net b { font-size: 22px; color: #e2c27d; } s { color: #9aa6bb; }
+  .inst { color: #b9c2d3; font-size: 14px; margin-top: 4px; }
+  label { display: block; font-size: 14px; color: #b9c2d3; margin: 10px 0 4px; }
+  select, input[type=text] { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(212,175,95,.4); background: #081428; color: #f7f3ea; }
+  .two { display: flex; gap: 8px; } .two > div { flex: 1; }
+  .check { display: flex; gap: 8px; align-items: flex-start; color: #f7f3ea; font-size: 14px; margin-top: 12px; } .check input { width: 20px; height: 20px; margin-top: 2px; }
+  .go { display: block; width: 100%; margin-top: 14px; padding: 14px; border: 0; border-radius: 12px; background: #25d366; color: #fff; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; }
+  .go:disabled { opacity: .45; } .ask { background: transparent; border: 1.5px solid #d4af5f; color: #e2c27d; margin-top: 8px; font-size: 15px; }
+  footer { text-align: center; color: #6c7a93; font-size: 12px; margin-top: 16px; }
+  .err { padding: 40px 10px; text-align: center; color: #b9c2d3; }
+</style>
+</head>
+<body>
+<main id="app"><p class="err">…</p></main>
+<script>
+(function () {
+  'use strict';
+  var app = document.getElementById('app');
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var AR = {
+    hi: 'خطة علاجك يا {n}', sub: 'سنانك 3D… لفّها بصباعك واضغط على أي سنة', hint: '👆 لِف بصباعك · اضغط على السنة تشوف فيها إيه',
+    tooth: 'السنة', nothing: 'مفيش حاجة مسجلة على السنة دي', found: 'فيها', planned: 'المخطط لها', options: 'اختيارات العلاج',
+    choose: 'الدكتور مقترح الاختيارات دي. قارن بينهم واختار اللي يريحك.', visit: 'الزيارة', total: 'الإجمالي', discount: 'خصم', pay: 'المطلوب',
+    inst: 'التقسيط', down: 'المقدّم', months: 'عدد الشهور', once: 'كله مرة واحدة', now: 'دلوقتي', amonth: 'في الشهر', or: 'أو',
+    name: 'الاسم', agree: 'أوافق على خطة العلاج دي وتكلفتها، والدكتور شرحهالي.', send: '✅ ابعت موافقتي للعيادة على واتساب', ask: '💬 عندي سؤال',
+    pick: 'اختار أولاً واحد من الاختيارات', msgAgree: '✅ موافق على خطة العلاج', msgPay: 'الدفع', msgName: 'الاسم', msgCode: 'كود الموافقة',
+    msgAsk: 'أهلاً، عندي سؤال عن خطة العلاج ({t}):', priv: 'الصفحة دي خاصة بيك – بيانات الخطة جوه اللينك نفسه ومش متخزنة على أي سيرفر.',
+    bad: 'اللينك ده ناقص أو قديم. اطلب من العيادة تبعتهولك تاني.', no3d: 'الموبايل ده مش بيعرض 3D – بس تقدر تشوف الخطة تحت.', noplan: 'مفيش خطة علاج مفتوحة دلوقتي.',
+    ui: { 'Front': 'من الأمام', 'Upper jaw': 'الفك العلوي', 'Lower jaw': 'الفك السفلي', "Patient's right side": 'يمين المريض', "Patient's left side": 'شمال المريض', 'Open mouth': 'افتح الفم', 'X-ray (roots)': 'أشعة (الجذور)', 'Planned': 'مخطط' },
+    surf: { B: 'خدي', L: 'لساني / حنكي', M: 'أمامي (M)', D: 'خلفي (D)', O: 'إطباقي / قاطع' }
+  };
+  var EN = {
+    hi: 'Your treatment plan, {n}', sub: 'Your teeth in 3D… turn them with your finger and tap any tooth', hint: '👆 Turn with your finger · tap a tooth to see what is on it',
+    tooth: 'Tooth', nothing: 'Nothing is recorded on this tooth', found: 'Found', planned: 'Planned', options: 'Treatment options',
+    choose: 'The doctor suggests these options. Compare them and choose the one you prefer.', visit: 'Visit', total: 'Total', discount: 'Discount', pay: 'You pay',
+    inst: 'Installments', down: 'Down payment', months: 'Months', once: 'pay all at once', now: 'now', amonth: 'a month', or: 'or',
+    name: 'Name', agree: 'I agree to this treatment plan and its cost. The doctor explained it to me.', send: '✅ Send my approval to the clinic on WhatsApp', ask: '💬 I have a question',
+    pick: 'Choose one of the options first', msgAgree: '✅ I agree to the treatment plan', msgPay: 'Payment', msgName: 'Name', msgCode: 'Approval code',
+    msgAsk: 'Hello, I have a question about the treatment plan ({t}):', priv: 'This page is private to you – the plan is inside the link itself and is not stored on any server.',
+    bad: 'This link is incomplete or old. Ask the clinic to send it again.', no3d: 'This phone cannot show 3D – the plan is below.', noplan: 'There is no open treatment plan now.',
+    ui: {}, surf: { B: 'Buccal', L: 'Lingual / palatal', M: 'Mesial', D: 'Distal', O: 'Occlusal / incisal' }
+  };
+  var L = AR, D = null, st = { pick: '', down: 30, months: 6, sel: '' };
+
+  function unb64(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function unpack(s) {
+    if (!s) return Promise.reject(new Error('empty'));
+    var kind = s[0], bytes = unb64(s.slice(1));
+    if (kind === 'j') return Promise.resolve(JSON.parse(new TextDecoder().decode(bytes)));
+    if (kind === 'z' && typeof DecompressionStream === 'function')
+      return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text().then(JSON.parse);
+    return Promise.reject(new Error('format'));
+  }
+  var num = function (v) { return Number(v) || 0; };
+  var r2 = function (x) { return Math.round(x * 100) / 100; };
+  function money(v) { var t = r2(num(v)).toLocaleString(L === AR ? 'ar-EG-u-nu-latn' : 'en', { maximumFractionDigits: 2 }); return (t + ' ' + (D.cur || '')).trim(); }
+  function range(a, b) { var out = []; if (a > b) for (var i = a; i >= b; i--) out.push(String(i)); else for (var j = a; j <= b; j++) out.push(String(j)); return out; }
+  var ADULT = { upper: range(18, 11).concat(range(21, 28)), lower: range(48, 41).concat(range(31, 38)) };
+  var CHILD = { upper: range(55, 51).concat(range(61, 65)), lower: range(85, 81).concat(range(71, 75)) };
+  function conds() { var o = {}; Object.keys(D.o || {}).forEach(function (k) { var c = D.o[k]; o[k] = { label: c[0], color: c[1] || undefined, surface: !!c[2] }; }); return o; }
+  var CONDS = null;
+  function model() {
+    var s = {}; Object.keys(D.s || {}).forEach(function (t) { s[t] = { surfaces: D.s[t][0] || {}, flags: new Set(D.s[t][1] || []) }; });
+    var q = {}; Object.keys(D.q || {}).forEach(function (t) { q[t] = D.q[t].map(function (x) { return { name: x[0], surfaces: x[1] || [], cond: (x[2] || [])[0] || '', conds: x[2] || [] }; }); });
+    return { pid: 'p', st: s, planned: q, dent: D.d || 'adult', sel: st.sel ? [st.sel] : [], surfs: [], sets: D.d === 'mixed' ? [ADULT, CHILD] : [D.d === 'child' ? CHILD : ADULT],
+      CONDITIONS: CONDS, SURFACES: L.surf, PLAN_COLOR: '#f59e0b', preview: null };
+  }
+
+  /* the 3D chart of the program (chart3d.js), with a small core of its own */
+  var C3 = { HOOKS: {}, esc: esc, tr: function (x) { return (L.ui && L.ui[x]) || x; }, chartModel: function () { return model(); }, render: function () { after(); } };
+  function after() { (C3.HOOKS.afterRender || []).forEach(function (fn) { try { fn(); } catch (e) { /* no 3D */ } }); }
+  window.App = { chartClick: function (t) { st.sel = String(t); toothInfo(); after(); } };
+
+  function toothInfo() {
+    var el = document.getElementById('tooth'); if (!el) return;
+    if (!st.sel) { el.hidden = true; return; }
+    var t = st.sel, s = (D.s || {})[t], q = (D.q || {})[t] || [], bits = [];
+    if (s) {
+      Object.keys(s[0] || {}).forEach(function (x) { var c = CONDS[s[0][x]]; if (c) bits.push(esc(c.label) + ' (' + esc(L.surf[x] || x) + ')'); });
+      (s[1] || []).forEach(function (f) { if (CONDS[f]) bits.push(esc(CONDS[f].label)); });
+    }
+    el.hidden = false;
+    el.innerHTML = '<h2>🦷 ' + esc(L.tooth) + ' ' + esc(t) + '</h2>' +
+      (bits.length ? '<div><b>' + esc(L.found) + ':</b> ' + bits.join(' · ') + '</div>' : '') +
+      (q.length ? '<div class="plan"><b>' + esc(L.planned) + ':</b> ' + q.map(function (x) { return esc(x[0]); }).join(' · ') + '</div>' : '') +
+      (!bits.length && !q.length ? '<div class="muted">' + esc(L.nothing) + '</div>' : '');
+  }
+
+  function optionHtml(pl, i, n) {
+    var phases = []; pl.it.forEach(function (x) { if (phases.indexOf(x[3]) < 0) phases.push(x[3]); }); phases.sort(function (a, b) { return a - b; });
+    var down = r2(pl.net * st.down / 100), monthly = st.months ? r2((pl.net - down) / st.months) : 0;
+    return '<div class="card opt' + (st.pick === pl.i ? ' picked' : '') + '" data-i="' + esc(pl.i) + '">' +
+      '<div class="head"><span class="letter">' + (n > 1 ? String.fromCharCode(65 + i) : '✓') + '</span><h2 style="margin:0">' + esc(pl.t) + '</h2></div>' +
+      phases.map(function (ph) {
+        return '<div class="phase">' + esc(L.visit) + ' ' + ph + '</div>' + pl.it.filter(function (x) { return x[3] === ph; }).map(function (x) {
+          return '<div class="item"><span class="t">' + esc(x[0] || '—') + '</span><span class="n">' + esc(x[1]) + '</span><span class="p">' + money(x[2]) + '</span></div>';
+        }).join('');
+      }).join('') +
+      '<div class="tot">' + (pl.dis ? '<div class="row"><span>' + esc(L.total) + '</span><s>' + money(pl.tot) + '</s></div><div class="row"><span>' + esc(L.discount) + '</span><span>− ' + money(pl.dis) + '</span></div>' : '') +
+      '<div class="row net"><span>' + esc(L.pay) + '</span><b>' + money(pl.net) + '</b></div>' +
+      (st.months ? '<div class="inst">' + esc(L.or) + ' ' + money(down) + ' ' + esc(L.now) + ' + ' + st.months + ' × <b>' + money(monthly) + '</b> ' + esc(L.amonth) + '</div>' : '') + '</div></div>';
+  }
+  function plansHtml() {
+    var pl = D.pl || [];
+    if (!pl.length) return '<div class="card muted">' + esc(L.noplan) + '</div>';
+    return '<h2 style="color:#e2c27d;margin:14px 2px 6px">' + esc(L.options) + '</h2>' + (pl.length > 1 ? '<p class="muted">' + esc(L.choose) + '</p>' : '') +
+      '<div class="card"><div class="two"><div><label>' + esc(L.inst) + ' – ' + esc(L.down) + '</label><select id="down">' + [0, 20, 30, 50].map(function (d) { return '<option value="' + d + '"' + (st.down === d ? ' selected' : '') + '>' + d + '% ' + esc(L.now) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label>' + esc(L.months) + '</label><select id="months">' + [0, 3, 6, 9, 12].map(function (m) { return '<option value="' + m + '"' + (st.months === m ? ' selected' : '') + '>' + (m ? m : esc(L.once)) + '</option>'; }).join('') + '</select></div></div></div>' +
+      '<div id="opts">' + pl.map(function (p, i) { return optionHtml(p, i, pl.length); }).join('') + '</div>' +
+      '<div class="card"><label>' + esc(L.name) + '</label><input type="text" id="who" autocomplete="name" value="' + esc(D.p || '') + '"/>' +
+      '<label class="check"><input type="checkbox" id="ok"/> <span>' + esc(L.agree) + '</span></label>' +
+      '<button class="go" id="send" disabled>' + esc(L.send) + '</button><button class="go ask" id="ask">' + esc(L.ask) + '</button></div>';
+  }
+  function wa(text) { var n = String(D.w || '').replace(/\D/g, ''); location.href = 'https://wa.me/' + n + '?text=' + encodeURIComponent(text); }
+  function bind() {
+    var pl = D.pl || [];
+    var redraw = function () { document.getElementById('opts').innerHTML = pl.map(function (p, i) { return optionHtml(p, i, pl.length); }).join(''); bindOpts(); check(); };
+    var check = function () { var b = document.getElementById('send'); if (b) b.disabled = !(document.getElementById('ok').checked && st.pick); };
+    var bindOpts = function () { Array.prototype.forEach.call(document.querySelectorAll('.opt'), function (el) { el.onclick = function () { st.pick = el.getAttribute('data-i'); redraw(); }; }); };
+    if (!document.getElementById('opts')) return;
+    bindOpts();
+    document.getElementById('down').onchange = function () { st.down = Number(this.value); redraw(); };
+    document.getElementById('months').onchange = function () { st.months = Number(this.value); redraw(); };
+    document.getElementById('ok').onchange = check;
+    document.getElementById('send').onclick = function () {
+      var p = pl.filter(function (x) { return x.i === st.pick; })[0]; if (!p) { alert(L.pick); return; }
+      var down = r2(p.net * st.down / 100), payTxt = st.months ? st.down + '% ' + L.now + ' (' + money(down) + ') + ' + st.months + ' × ' + money(r2((p.net - down) / st.months)) : L.once;
+      wa([L.msgAgree, '«' + p.t + '»', L.pay + ': ' + money(p.net), L.msgPay + ': ' + payTxt, L.msgName + ': ' + (document.getElementById('who').value || '').trim(),
+        L.msgCode + ': ' + p.k + ' #' + (st.months ? st.down : 0) + '/' + st.months].join('\n'));
+    };
+    document.getElementById('ask').onclick = function () { var p = pl.filter(function (x) { return x.i === st.pick; })[0] || pl[0]; wa(L.msgAsk.replace('{t}', p ? p.t : '')); };
+  }
+
+  function show() {
+    L = D.l === 'en' ? EN : AR;
+    document.documentElement.lang = D.l === 'en' ? 'en' : 'ar'; document.documentElement.dir = D.l === 'en' ? 'ltr' : 'rtl';
+    document.title = (D.c ? D.c + ' – ' : '') + (D.l === 'en' ? 'Treatment plan' : 'خطة العلاج');
+    CONDS = conds();
+    if ((D.pl || []).length === 1) st.pick = D.pl[0].i;
+    app.innerHTML = '<header><div class="clinic">🦷 ' + esc(D.c) + '</div><h1>' + esc(L.hi.replace('{n}', D.p || '')) + '</h1><div class="sub">' + esc(L.sub) + '</div></header>' +
+      '<div id="chart3d" class="chart3d-host"></div><div class="hint">' + esc(L.hint) + '</div>' +
+      '<div class="card tooth" id="tooth" hidden></div>' + plansHtml() + '<footer>' + esc(L.priv) + '</footer>';
+    bind();
+    var ok = false; try { var c = document.createElement('canvas'); ok = !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { ok = false; }
+    if (!ok) { document.getElementById('chart3d').outerHTML = '<div class="card muted">' + esc(L.no3d) + '</div>'; return; }
+    var s = document.createElement('script'); s.src = 'chart3d.js';
+    s.onload = function () { (window.DentaPlugins || []).forEach(function (fn) { fn(C3); }); after(); };
+    document.head.appendChild(s);
+  }
+
+  var h = new URLSearchParams(location.hash.slice(1)).get('d');
+  unpack(h).then(function (d) { D = d; show(); }).catch(function () { app.innerHTML = '<p class="err">' + esc(AR.bad) + '<br/><br/>' + esc(EN.bad) + '</p>'; });
+})();
+</script>
+</body>
+</html>

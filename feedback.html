@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Rate your visit – قيّم زيارتك</title>
+  <!-- CliDent – the patient rates the visit.
+       Online version: feedback.html?c=<clinic>&t=<token> (the rating is saved on the server).
+       Any version: feedback.html#d=<data> (made by care.js; the rating goes to the clinic on WhatsApp).
+       A happy patient is then asked to write a review on Google; an unhappy one writes only to the clinic. -->
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Cairo, system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; background: linear-gradient(135deg, #081428, #1A3260); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; color: #1f2a37; }
+    .box { background: #fff; border-radius: 16px; padding: 24px; width: 100%; max-width: 420px; box-shadow: 0 20px 60px rgba(0,0,0,.3); text-align: center; }
+    h1 { margin: 0 0 4px; font-size: 21px; color: #0B1A33; }
+    .muted { color: #6b7280; font-size: 14px; line-height: 1.6; }
+    .stars { display: flex; justify-content: center; gap: 6px; margin: 18px 0 6px; direction: ltr; }
+    .stars button { font-size: 40px; background: none; border: 0; cursor: pointer; color: #d1d5db; padding: 0 2px; line-height: 1; }
+    .stars button.on { color: #f59e0b; }
+    .lbl { min-height: 20px; font-weight: 600; color: #92400e; }
+    textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 10px; min-height: 80px; margin-top: 12px; }
+    button.main, a.main { display: block; margin-top: 14px; width: 100%; padding: 13px; border: 0; border-radius: 10px; background: #0B1A33; color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; text-decoration: none; }
+    button.main:disabled { opacity: .5; }
+    a.google { background: #1a73e8; } a.wa { background: #25d366; } a.soft { background: transparent; color: #0B1A33; border: 1.5px solid #0B1A33; font-size: 14px; }
+    .err { color: #b91c1c; font-size: 13px; min-height: 18px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="box" id="app"><p class="muted">…</p></div>
+  <script>
+    (function () {
+      const q = new URLSearchParams(location.search), c = q.get('c'), t = q.get('t'), app = document.getElementById('app');
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
+      const LABELS = ['', 'Very bad · سيئة جداً', 'Bad · سيئة', 'OK · مقبولة', 'Good · جيدة', 'Excellent · ممتازة'];
+      const okUrl = (u) => (/^https:\/\/[^\s"'<>]+$/.test(String(u || '')) ? String(u) : '');
+      const wa = (n, text) => `https://wa.me/${String(n || '').replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+      let rating = 0;
+
+      /** after the rating: happy → Google; not happy → only the clinic hears it */
+      function thanks(r, google, min, lowWa) {
+        const happy = r >= (min || 5);
+        if (happy && google) {
+          app.innerHTML = `<div style="font-size:46px">🤩</div><h1>Thank you! · شكراً جداً!</h1>
+            <p class="muted">We are so happy you liked your visit. Would you tell others on Google? It takes one minute and helps other patients find us.<br/>
+            مبسوطين إن الزيارة عجبتك 💙 ممكن تكتب رأيك على جوجل؟ دقيقة واحدة وبتساعد ناس تانية تلاقينا.</p>
+            <a class="main google" href="${esc(google)}" target="_blank" rel="noopener">⭐ Write a Google review · اكتب رأيك على جوجل</a>`;
+          return;
+        }
+        app.innerHTML = `<div style="font-size:46px">💙</div><h1>Thank you! · شكراً لك!</h1><p class="muted">${!happy && r
+          ? 'Your words reached the doctor directly, and we will do our best to make it right.<br/>كلامك وصل للدكتور مباشرةً، وهنعمل كل اللي نقدر عليه عشان نصلّح ده.'
+          : 'Your opinion helps us take better care of you.<br/>رأيك يساعدنا على تقديم خدمة أفضل.'}</p>${lowWa || ''}`;
+      }
+      function form(head, onSend) {
+        app.innerHTML = `${head}
+          <div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}" aria-label="${n}">★</button>`).join('')}</div><div class="lbl" id="lbl"></div>
+          <textarea id="cm" placeholder="Anything you want to tell us? (optional) · أي ملاحظة؟ (اختياري)" dir="auto"></textarea>
+          <div class="err" id="err"></div><button class="main" id="go" disabled>Send · إرسال</button>`;
+        app.querySelectorAll('.stars button').forEach((b) => { b.onclick = () => {
+          rating = Number(b.dataset.n);
+          app.querySelectorAll('.stars button').forEach((x) => x.classList.toggle('on', Number(x.dataset.n) <= rating));
+          document.getElementById('lbl').textContent = LABELS[rating]; document.getElementById('go').disabled = false;
+        }; });
+        document.getElementById('go').onclick = () => onSend(rating, document.getElementById('cm').value.trim());
+      }
+      const visitLine = (clinic, doctor, date) => {
+        const d = date ? new Date(`${date}T00:00:00`) : null;
+        return `<h1>🦷 ${esc(clinic)}</h1><p class="muted">How was your visit${doctor ? ' with ' + esc(doctor) : ''}${d ? ' on ' + d.toLocaleDateString('en', { day: 'numeric', month: 'short' }) : ''}?<br/>
+          كيف كانت زيارتك${doctor ? ' مع ' + esc(doctor) : ''}${d ? ' يوم ' + d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' }) : ''}؟</p>`;
+      };
+
+      /* any version: the visit is inside the link (#d=…), the rating goes to the clinic on WhatsApp */
+      const h = new URLSearchParams(location.hash.slice(1)).get('d');
+      if (h) {
+        let D;
+        try { let s = h.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; D = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s), (x) => x.charCodeAt(0)))); } catch (e) { D = null; }
+        if (!D || !D.w) { app.innerHTML = '<h1>🦷</h1><p class="muted">This link is not valid · اللينك ده مش صحيح</p>'; return; }
+        const google = okUrl(D.g), min = Number(D.m) || 5;
+        form(visitLine(D.c, D.dr, D.dt), (r, comment) => {
+          const msg = `${'⭐'.repeat(r)} ${r}/5${comment ? '\n' + comment : ''}\n${D.n ? (D.l === 'en' ? 'Name: ' : 'الاسم: ') + D.n + '\n' : ''}#FB-${D.k || ''}`;
+          const happy = r >= min;
+          if (happy && google) {
+            thanks(r, google, min);
+            app.insertAdjacentHTML('beforeend', `<a class="main soft" href="${esc(wa(D.w, msg))}">💬 Send my rating to the clinic · ابعت تقييمي للعيادة</a>`);
+            return;
+          }
+          // not happy: straight to the clinic, nothing public
+          location.href = wa(D.w, msg);
+          thanks(r, google, min, `<a class="main wa" href="${esc(wa(D.w, msg))}">💬 Send it to the clinic on WhatsApp · ابعتها للعيادة على واتساب</a>`);
+        });
+        return;
+      }
+
+      /* the online version: saved on the server */
+      fetch(`/api/public/feedback?c=${encodeURIComponent(c || '')}&t=${encodeURIComponent(t || '')}`).then((r) => r.json().then((j) => ({ ok: r.ok, j }))).then(({ ok, j }) => {
+        if (!ok) { app.innerHTML = `<h1>🦷</h1><p class="muted">${esc(j.error || 'This link is not valid')}</p>`; return; }
+        const google = okUrl(j.google), min = Number(j.googleMin) || 5;
+        if (j.answered) { thanks(0); return; }
+        form(visitLine(j.clinic, j.doctor, j.date), async (r, comment) => {
+          const go = document.getElementById('go'); go.disabled = true;
+          const res = await fetch('/api/public/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'dentacheck' },
+            body: JSON.stringify({ c, t, rating: r, comment }) });
+          const j2 = await res.json().catch(() => ({}));
+          if (res.ok) thanks(r, google, min); else if (res.status === 409) thanks(0); else { document.getElementById('err').textContent = j2.error || 'Error'; go.disabled = false; }
+        });
+      }).catch(() => { app.innerHTML = '<p class="muted">Please try again later.</p>'; });
+    })();
+  </script>
+</body>
+</html>
