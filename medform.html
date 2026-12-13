@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <title>التاريخ المرضي – Medical history</title>
+  <!-- CliDent – the patient fills in the medical history on the phone before the visit.
+       medform.html#d=<data> (made by medform.js): the clinic's name and WhatsApp, the patient's first name and a key.
+       The answers go to the clinic on WhatsApp, with a code at the end; reception pastes the message into the patient's file.
+       Nothing is sent to any server: the data travels after the #, which browsers never send. -->
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Cairo, system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; background: linear-gradient(160deg, #081428, #1A3260); min-height: 100vh; color: #1f2a37; padding: 14px 12px 40px; }
+    .box { background: #fff; border-radius: 18px; padding: 20px 16px; max-width: 480px; margin: 0 auto; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+    h1 { margin: 0 0 4px; font-size: 21px; color: #0B1A33; text-align: center; }
+    .muted { color: #6b7280; font-size: 14px; line-height: 1.7; text-align: center; margin: 6px 0 14px; }
+    .lock { background: #eef6ff; color: #1e3a5f; border-radius: 10px; padding: 8px 12px; font-size: 13px; text-align: center; margin-bottom: 14px; }
+    .sec { font-weight: 800; color: #0B1A33; margin: 18px 0 8px; font-size: 16px; border-bottom: 2px solid #D4AF5F; padding-bottom: 4px; }
+    .q { border: 1px solid #e5e7eb; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; transition: border-color .2s, background .2s; }
+    .q.miss { border-color: #ef4444; background: #fef2f2; }
+    .q .t { font-weight: 600; font-size: 15px; line-height: 1.5; }
+    .q .t small { display: block; color: #6b7280; font-weight: 400; font-size: 12.5px; }
+    .yn { display: flex; gap: 6px; margin-top: 8px; }
+    .yn button { flex: 1; padding: 8px 4px; border-radius: 10px; border: 1.5px solid #d1d5db; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: #374151; cursor: pointer; }
+    .yn button.on[data-v="y"] { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .yn button.on[data-v="n"] { background: #16a34a; border-color: #16a34a; color: #fff; }
+    .yn button.on[data-v="u"] { background: #6b7280; border-color: #6b7280; color: #fff; }
+    .q input, .q textarea, .q select, .field input, .field textarea, .field select { width: 100%; font: inherit; font-size: 15px; padding: 9px 11px; border: 1px solid #d1d5db; border-radius: 10px; margin-top: 8px; background: #fff; }
+    .q input[hidden] { display: none; }
+    .field { margin-bottom: 10px; } .field label { font-weight: 600; font-size: 15px; }
+    button.main, a.main { display: block; margin-top: 16px; width: 100%; padding: 14px; border: 0; border-radius: 12px; background: #0B1A33; color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; text-decoration: none; text-align: center; }
+    a.wa { background: #25d366; }
+    .err { color: #b91c1c; font-size: 14px; min-height: 18px; margin-top: 10px; text-align: center; font-weight: 600; }
+    .prog { position: sticky; top: 0; background: #fff; padding: 6px 0 8px; z-index: 2; }
+    .bar { height: 7px; background: #e5e7eb; border-radius: 99px; overflow: hidden; } .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #D4AF5F, #F6E4B4); transition: width .3s; }
+    html[dir="ltr"] body { direction: ltr; }
+  </style>
+</head>
+<body>
+  <div class="box" id="app"><p class="muted">…</p></div>
+  <script>
+    (function () {
+      const app = document.getElementById('app');
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
+      const wa = (n, text) => `https://wa.me/${String(n || '').replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+      const b64 = (str) => { let s = ''; new TextEncoder().encode(str).forEach((b) => { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+      let D = null;
+      try { let s = new URLSearchParams(location.hash.slice(1)).get('d').replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; D = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s), (x) => x.charCodeAt(0)))); } catch (e) { D = null; }
+      if (!D || !D.w || !D.k) { app.innerHTML = '<h1>🦷</h1><p class="muted">اللينك ده مش صحيح · This link is not valid</p>'; return; }
+      const en = D.l === 'en';
+      if (en) { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; }
+      const L = (ar, e) => (en ? e : ar);
+      // the same keys, in the same order, as the program (patientx.js MED + the extra questions); never reorder
+      const Q = [
+        ['diabetes', 'سكر', 'Diabetes'], ['hypertension', 'ضغط عالي', 'High blood pressure'], ['heart', 'أمراض قلب', 'Heart disease'],
+        ['bleeding', 'سيولة أو مشكلة في تجلّط الدم', 'Bleeding disorder'], ['hepatitis', 'فيروس كبدي (B أو C)', 'Hepatitis B / C'],
+        ['asthma', 'ربو / حساسية صدر', 'Asthma'], ['kidney', 'أمراض كلى', 'Kidney disease'], ['thyroid', 'الغدة الدرقية', 'Thyroid disease'],
+        ['anticoagulant', 'أدوية سيولة', 'Blood thinners', 'أسبرين، ماريفان، بلافيكس…', 'Aspirin, Warfarin, Plavix…'],
+        ['bisphosphonate', 'أدوية هشاشة العظام', 'Osteoporosis medicine', 'حقن أو أقراص للعظام', 'bisphosphonates'],
+        ['radiation', 'علاج إشعاعي للرأس أو الرقبة، أو كيماوي', 'Head / neck radiotherapy, or chemotherapy'],
+        ['pacemaker', 'منظّم ضربات قلب أو صمام صناعي', 'Pacemaker / heart valve'], ['epilepsy', 'صرع / تشنجات', 'Epilepsy / seizures'],
+        ['hiv', 'فيروس نقص المناعة (HIV)', 'HIV'], ['liver', 'أمراض كبد', 'Liver disease'], ['steroids', 'كورتيزون لمدة طويلة', 'Long-term cortisone'],
+      ];
+      const X = [
+        ['allergies', 'عندك حساسية من أي دوا أو حاجة تانية؟', 'Any allergy to a medicine or anything else?', 'مثلاً: بنسلين، البنج، لاتكس', 'e.g. penicillin, local anaesthetic, latex'],
+        ['meds', 'بتاخد أي أدوية دلوقتي؟', 'Do you take any medicines now?', 'اكتب أسماءها', 'Write their names'],
+        ['surgeries', 'عملت عمليات قبل كده؟', 'Any previous surgeries?', 'إيه هي وإمتى', 'What and when'],
+        ['hospital', 'اتحجزت في مستشفى قبل كده؟', 'Any previous hospital stays?', 'ليه وإمتى', 'Why and when'],
+        ['pregnant', 'حامل أو بترضعي؟', 'Pregnant or breastfeeding?'],
+      ];
+      const KEYS = [...Q.map((x) => x[0]), ...X.map((x) => x[0])];
+      const asked = (k) => !(k === 'pregnant' && D.g === 'M');
+      const ans = {}, det = {};
+      const q = (k, t, sub, ph) => `<div class="q" data-k="${k}"><div class="t">${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+        <div class="yn"><button type="button" data-v="y">${L('أيوه', 'Yes')}</button><button type="button" data-v="n">${L('لأ', 'No')}</button><button type="button" data-v="u">${L('مش عارف', 'Not sure')}</button></div>
+        ${k === 'pregnant' ? '' : `<input data-d="${k}" hidden placeholder="${esc(ph || L('تفاصيل (من إمتى، اسم الدوا…)', 'Details (since when, medicine…)'))}" dir="auto"/>`}</div>`;
+      const opts = (list) => list.map(([v, a, e]) => `<option value="${v}">${esc(L(a, e))}</option>`).join('');
+      app.innerHTML = `<h1>🦷 ${esc(D.c || '')}</h1>
+        <p class="muted">${L(`أهلاً ${esc(D.p || '')} 👋<br/>قبل زيارتك، جاوب على الأسئلة دي علشان الدكتور يعرف صحتك ويعالجك بأمان.<br/><b>دقيقتين بس 🙏</b>`, `Hello ${esc(D.p || '')} 👋<br/>Before your visit, please answer these questions so the doctor knows your health and treats you safely.<br/><b>Two minutes only 🙏</b>`)}</p>
+        <div class="lock">🔒 ${L('إجاباتك بتروح للعيادة بس، على الواتساب', 'Your answers go only to the clinic, on WhatsApp')}</div>
+        <div class="prog"><div class="bar"><i id="bar"></i></div></div>
+        <div class="field"><label>${L('الاسم بالكامل', 'Full name')}</label><input id="nm" value="${esc(D.n || D.p || '')}" dir="auto"/></div>
+        <div class="sec">🩺 ${L('عندك أي حاجة من دول؟', 'Do you have any of these?')}</div>
+        ${Q.map(([k, a, e, sa, se]) => q(k, L(a, e), sa ? L(sa, se) : '')).join('')}
+        <div class="sec">💊 ${L('أسئلة تانية', 'More questions')}</div>
+        ${X.filter(([k]) => asked(k)).map(([k, a, e, pa, pe]) => q(k, L(a, e), '', pa ? L(pa, pe) : '')).join('')}
+        <div class="field"><label>🚬 ${L('بتدخّن؟', 'Do you smoke?')}</label><select id="sm"><option value=""></option>${opts([['never', 'لأ', 'No'], ['former', 'كنت بدخّن وبطّلت', 'I used to, I stopped'], ['current', 'أيوه', 'Yes']])}</select></div>
+        <div class="sec">🦷 ${L('عن سنانك', 'About your teeth')}</div>
+        <div class="field"><label>${L('إيه اللي تاعبك؟ أو جاي ليه؟', 'What brings you to the clinic?')}</label><textarea id="ch" rows="2" dir="auto" placeholder="${L('مثلاً: ضرس بيوجعني في الناحية الشمال', 'e.g. a painful tooth on the left')}"></textarea></div>
+        <div class="field"><label>😬 ${L('بتخاف من دكتور السنان؟', 'Are you afraid of the dentist?')}</label><select id="ax"><option value=""></option>${opts([['none', 'لأ خالص', 'Not at all'], ['mild', 'شوية', 'A little'], ['moderate', 'متوسط', 'Quite'], ['severe', 'جداً', 'Very much']])}</select></div>
+        <div class="err" id="err"></div>
+        <button class="main" id="go">✅ ${L('ابعت إجاباتي للعيادة', 'Send my answers to the clinic')}</button>`;
+      const need = KEYS.filter(asked);
+      const prog = () => { document.getElementById('bar').style.width = `${Math.round((need.filter((k) => ans[k]).length / need.length) * 100)}%`; };
+      app.querySelectorAll('.q').forEach((box) => {
+        const k = box.dataset.k, inp = box.querySelector('input');
+        box.querySelectorAll('.yn button').forEach((b) => { b.onclick = () => {
+          ans[k] = b.dataset.v; box.classList.remove('miss');
+          box.querySelectorAll('.yn button').forEach((x) => x.classList.toggle('on', x === b));
+          if (inp) { inp.hidden = ans[k] !== 'y'; if (!inp.hidden) inp.focus(); }
+          prog();
+        }; });
+      });
+      const lbl = (k) => { const a = Q.find((x) => x[0] === k); if (a) return L(a[1], a[2]); const b = X.find((x) => x[0] === k); return { allergies: L('حساسية', 'Allergy'), meds: L('أدوية', 'Medicines'), surgeries: L('عمليات قبل كده', 'Previous surgeries'), hospital: L('حجز في مستشفى', 'Hospital stays'), pregnant: L('حامل / بترضع', 'Pregnant / breastfeeding') }[k] || (b && b[0]); };
+      document.getElementById('go').onclick = () => {
+        const miss = need.filter((k) => !ans[k]);
+        if (miss.length) {
+          document.getElementById('err').textContent = L(`فاضل ${miss.length} سؤال من غير إجابة – اختار أيوه أو لأ أو مش عارف`, `${miss.length} question(s) without an answer – choose Yes, No or Not sure`);
+          miss.forEach((k) => app.querySelector(`.q[data-k="${k}"]`).classList.add('miss'));
+          app.querySelector(`.q[data-k="${miss[0]}"]`).scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        app.querySelectorAll('input[data-d]').forEach((i) => { const v = i.value.trim(); if (v && ans[i.dataset.d] === 'y') det[i.dataset.d] = v.slice(0, 200); });
+        const name = document.getElementById('nm').value.trim(), sm = document.getElementById('sm').value, ch = document.getElementById('ch').value.trim().slice(0, 300), ax = document.getElementById('ax').value;
+        const yes = need.filter((k) => ans[k] === 'y'), unk = need.filter((k) => ans[k] === 'u');
+        const code = { a: KEYS.map((k) => (asked(k) ? ans[k] : '-')).join(''), d: det, s: sm, c: ch, x: ax, n: name.slice(0, 80) };
+        const lines = [`🩺 ${L('التاريخ المرضي', 'Medical history')} – ${name}`];
+        if (yes.length) lines.push(`⚠️ ${L('أيوه', 'Yes')}:`, ...yes.map((k) => `• ${lbl(k)}${det[k] ? ` (${det[k]})` : ''}`));
+        else lines.push(`✅ ${L('مفيش أي مرض من اللي في القايمة', 'None of the listed conditions')}`);
+        if (unk.length) lines.push(`❔ ${L('مش عارف', 'Not sure')}: ${unk.map(lbl).join('، ')}`);
+        if (sm) lines.push(`🚬 ${L('التدخين', 'Smoking')}: ${document.getElementById('sm').selectedOptions[0].textContent}`);
+        if (ch) lines.push(`🦷 ${L('سبب الزيارة', 'Reason for visit')}: ${ch}`);
+        lines.push('', `#MH.${D.k}.${b64(JSON.stringify(code))}`);
+        const url = wa(D.w, lines.join('\n'));
+        app.innerHTML = `<div style="text-align:center;font-size:50px">💙</div><h1>${L('شكراً!', 'Thank you!')}</h1>
+          <p class="muted">${L('الواتساب هيفتح برسالة فيها إجاباتك… دوس <b>إرسال</b> علشان توصل للعيادة.', 'WhatsApp opens with your answers… press <b>Send</b> so they reach the clinic.')}</p>
+          <a class="main wa" href="${esc(url)}">💬 ${L('لو الواتساب مفتحش، دوس هنا', 'If WhatsApp did not open, tap here')}</a>`;
+        location.href = url;
+      };
+    })();
+  </script>
+</body>
+</html>
